@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import 'transaction_model.dart'; // Impor TransactionType
 
 part 'category_model.g.dart';
 
@@ -17,7 +18,10 @@ class CategoryModel extends HiveObject {
   int colorValue;
 
   @HiveField(4)
-  double? budget; // Anggaran bulanan (opsional)
+  double? budget;
+
+  @HiveField(5) // Tambahkan field baru
+  TransactionType type;
 
   CategoryModel({
     required this.id,
@@ -25,5 +29,6 @@ class CategoryModel extends HiveObject {
     required this.iconCodePoint,
     required this.colorValue,
     this.budget,
+    this.type = TransactionType.expense, // Default ke pengeluaran
   });
 }

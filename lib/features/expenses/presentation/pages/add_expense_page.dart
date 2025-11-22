@@ -37,7 +37,7 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
       _titleController = TextEditingController(text: t.title);
       _amountController = TextEditingController(text: formatter.format(t.amount));
       _selectedDate = t.date;
-      _selectedCategoryId = t.category; // Assuming t.category is the ID
+      _selectedCategoryId = t.category;
       _transactionType = t.type;
     } else {
       _titleController = TextEditingController();
@@ -55,7 +55,14 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
   }
 
   void _saveTransaction() async {
-    if (_formKey.currentState?.validate() ?? false && _selectedCategoryId != null) {
+    if (_formKey.currentState?.validate() ?? false) {
+      if (_selectedCategoryId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Silakan pilih kategori terlebih dahulu.")),
+        );
+        return;
+      }
+
       final repo = context.read<HiveTransactionRepository>();
       final amount = double.tryParse(_amountController.text.replaceAll('.', '')) ?? 0.0;
 
@@ -87,33 +94,64 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
           );
         }
       }
-    } else if (_selectedCategoryId == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Silakan pilih kategori terlebih dahulu.")),
-        );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(isEditing ? 'Edit Transaksi' : 'Tambah Transaksi', style: const TextStyle(fontWeight: FontWeight.bold)), centerTitle: true, leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),),
+      appBar: AppBar(
+        title: Text(isEditing ? 'Ubah Transaksi' : 'Tambah Transaksi', style: const TextStyle(fontWeight: FontWeight.bold)), 
+        centerTitle: true, 
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16.0),
           children: [
-            _buildTypeSelector(),
+            _buildTypeSelector(theme),
             const SizedBox(height: 24),
-            _buildSectionTitle("Kategori"),
-            _buildCategoryChips(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceVariant.withOpacity(0.5),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  _buildTextField(
+                    label: "Judul", 
+                    hint: "Contoh: Makan siang", 
+                    controller: _titleController,
+                    icon: Icons.title_rounded,
+                  ),
+                  const Divider(),
+                  _buildAmountField(),
+                ],
+              ),
+            ),
             const SizedBox(height: 24),
-            _buildTextField(label: "Nama Transaksi", hint: "Contoh: Makan siang", controller: _titleController),
-            const SizedBox(height: 16),
-            _buildAmountField(),
-            const SizedBox(height: 16),
-             _buildSectionTitle("Tanggal Transaksi"),
-            _buildDateField(context),
+             Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceVariant.withOpacity(0.5),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Kategori", style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  _buildCategoryChips(),
+                  const Divider(height: 24),
+                  _buildDateField(context),
+                ],
+              ),
+            ),
             const SizedBox(height: 40),
           ],
         ),
@@ -125,34 +163,41 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
     );
   }
   
-  Widget _buildSectionTitle(String title) => Padding(
-    padding: const EdgeInsets.only(bottom: 8.0),
-    child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-  );
-
-  Widget _buildTypeSelector() {
-    // This can be enhanced to filter categories based on type if needed
+  Widget _buildTypeSelector(ThemeData theme) {
     return Center(
-      child: ToggleButtons(
-        isSelected: [_transactionType == TransactionType.expense, _transactionType == TransactionType.income],
-        onPressed: (index) => setState(() {
-          _transactionType = index == 0 ? TransactionType.expense : TransactionType.income;
-          _selectedCategoryId = null;
-        }),
-        borderRadius: BorderRadius.circular(8),
-        selectedColor: Colors.black,
-        fillColor: Colors.cyanAccent,
-        color: Colors.cyanAccent,
-        constraints: const BoxConstraints(minWidth: 120, minHeight: 40),
-        children: const [Text('Pengeluaran'), Text('Pemasukan')],
+      child: SegmentedButton<TransactionType>(
+        segments: const <ButtonSegment<TransactionType>>[
+          ButtonSegment(value: TransactionType.expense, label: Text('Pengeluaran'), icon: Icon(Icons.arrow_downward)),
+          ButtonSegment(value: TransactionType.income, label: Text('Pemasukan'), icon: Icon(Icons.arrow_upward)),
+        ],
+        selected: <TransactionType>{_transactionType},
+        onSelectionChanged: (Set<TransactionType> newSelection) {
+          setState(() {
+            _transactionType = newSelection.first;
+            _selectedCategoryId = null;
+          });
+        },
+        style: SegmentedButton.styleFrom(
+          backgroundColor: theme.colorScheme.surfaceVariant.withOpacity(0.5),
+          foregroundColor: theme.colorScheme.onSurface,
+          selectedForegroundColor: _transactionType == TransactionType.income ? Colors.greenAccent : Colors.redAccent,
+          selectedBackgroundColor: _transactionType == TransactionType.income ? Colors.green.withOpacity(0.1) : Colors.red.withOpacity(0.1),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
       ),
     );
   }
   
-  Widget _buildTextField({required String label, required String hint, required TextEditingController controller}) {
+  Widget _buildTextField({required String label, required String hint, required TextEditingController controller, required IconData icon}) {
     return TextFormField(
       controller: controller,
-      decoration: InputDecoration(labelText: label, hintText: hint, hintStyle: TextStyle(color: Colors.grey[600])),
+      decoration: InputDecoration(
+        labelText: label, 
+        hintText: hint, 
+        hintStyle: TextStyle(color: Colors.grey[600]),
+        prefixIcon: Icon(icon, color: Colors.grey[400]),
+        border: InputBorder.none,
+      ),
       validator: (v) => (v == null || v.isEmpty) ? 'Field ini tidak boleh kosong' : null,
     );
   }
@@ -161,7 +206,13 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
     return TextFormField(
       controller: _amountController,
       keyboardType: TextInputType.number,
-      decoration: InputDecoration(labelText: "Nominal", hintText: "Contoh: 25000", hintStyle: TextStyle(color: Colors.grey[600])),
+      decoration: InputDecoration(
+        labelText: "Nominal", 
+        hintText: "Contoh: 25.000", 
+        hintStyle: TextStyle(color: Colors.grey[600]),
+        prefixIcon: Icon(Icons.monetization_on_outlined, color: Colors.grey[400]),
+        border: InputBorder.none,
+      ),
       inputFormatters: <TextInputFormatter>[
         FilteringTextInputFormatter.digitsOnly,
         ThousandsSeparatorInputFormatter(),
@@ -175,62 +226,67 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
     return ValueListenableBuilder(
       valueListenable: categoryRepo.getListenable(),
       builder: (context, Box<CategoryModel> box, _) {
-        final categories = box.values.toList();
+        final categories = box.values.where((c) => c.type == _transactionType).toList();
         if (categories.isEmpty) {
           return Center(
-            child: TextButton(onPressed: () => Navigator.pushNamed(context, '/categories'), child: const Text('Kategori kosong. Tambah sekarang.')),
+            child: TextButton(onPressed: () => Navigator.pushNamed(context, '/categories'), child: Text('Tidak ada kategori ${_transactionType.name}. Tambah sekarang.')),
           );
         }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: categories.map((cat) => Padding(
-              padding: const EdgeInsets.only(right: 8.0),
-              child: ChoiceChip(
-                label: Text(cat.name),
-                avatar: Icon(IconData(cat.iconCodePoint, fontFamily: 'MaterialIcons'), size: 18, color: _selectedCategoryId == cat.id ? Colors.black : Colors.white),
-                selected: _selectedCategoryId == cat.id,
-                onSelected: (selected) => setState(() => _selectedCategoryId = cat.id),
-                selectedColor: Color(cat.colorValue),
-                labelStyle: TextStyle(color: _selectedCategoryId == cat.id ? Colors.black : Colors.white),
-                backgroundColor: const Color(0xFF1A2C33),
-              ),
-            )).toList(),
-          ),
+        return Wrap(
+          spacing: 8.0,
+          runSpacing: 8.0,
+          children: categories.map((cat) => ChoiceChip(
+            label: Text(cat.name),
+            avatar: Icon(IconData(cat.iconCodePoint, fontFamily: 'MaterialIcons'), size: 18, color: _selectedCategoryId == cat.id ? Colors.black : Colors.white),
+            selected: _selectedCategoryId == cat.id,
+            onSelected: (selected) => setState(() => _selectedCategoryId = cat.id),
+            selectedColor: Color(cat.colorValue),
+            labelStyle: TextStyle(color: _selectedCategoryId == cat.id ? Colors.black : Colors.white, fontWeight: FontWeight.bold),
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Color(cat.colorValue))),
+          )).toList(),
         );
       },
     );
   }
   
   Widget _buildDateField(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: InkWell(
-            onTap: () async {
-              final picked = await showDatePicker(context: context, initialDate: _selectedDate, firstDate: DateTime(2000), lastDate: DateTime.now().add(const Duration(days: 365)));
-              if (picked != null) setState(() => _selectedDate = picked);
-            },
-            child: InputDecorator(
-              decoration: const InputDecoration(border: InputBorder.none, contentPadding: EdgeInsets.zero),
-              child: Text(DateFormat('EEEE, d MMMM y', 'id_ID').format(_selectedDate), style: const TextStyle(fontSize: 16)),
+    return InkWell(
+      onTap: () async {
+        final picked = await showDatePicker(context: context, initialDate: _selectedDate, firstDate: DateTime(2000), lastDate: DateTime.now().add(const Duration(days: 365)));
+        if (picked != null) setState(() => _selectedDate = picked);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8.0),
+        child: Row(
+          children: [
+             Icon(Icons.calendar_today_outlined, color: Colors.grey[400]),
+            const SizedBox(width: 16),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text("Tanggal", style: TextStyle(color: Colors.grey, fontSize: 12)),
+                const SizedBox(height: 4),
+                Text(DateFormat('EEEE, d MMMM y', 'id_ID').format(_selectedDate), style: const TextStyle(fontSize: 16)),
+              ],
             ),
-          ),
+            const Spacer(),
+            const Icon(Icons.arrow_drop_down, color: Colors.grey),
+          ],
         ),
-        TextButton(onPressed: () => setState(() => _selectedDate = DateTime.now()), child: const Text("Hari Ini")),
-        TextButton(onPressed: () => setState(() => _selectedDate = DateTime.now().subtract(const Duration(days: 1))), child: const Text("Kemarin")),
-      ],
+      ),
     );
   }
 
   Widget _buildSaveButton() {
+    final theme = Theme.of(context);
     return ElevatedButton(
       onPressed: _saveTransaction, 
       style: ElevatedButton.styleFrom(
         padding: const EdgeInsets.symmetric(vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        backgroundColor: Colors.cyanAccent,
-        foregroundColor: Colors.black,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: theme.colorScheme.primary,
+        foregroundColor: theme.colorScheme.onPrimary,
       ),
       child: Text(isEditing ? 'Simpan Perubahan' : 'Simpan Transaksi', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
     );

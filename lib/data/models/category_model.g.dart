@@ -22,13 +22,14 @@ class CategoryModelAdapter extends TypeAdapter<CategoryModel> {
       iconCodePoint: fields[2] as int,
       colorValue: fields[3] as int,
       budget: fields[4] as double?,
+      type: fields[5] as TransactionType,
     );
   }
 
   @override
   void write(BinaryWriter writer, CategoryModel obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -38,7 +39,9 @@ class CategoryModelAdapter extends TypeAdapter<CategoryModel> {
       ..writeByte(3)
       ..write(obj.colorValue)
       ..writeByte(4)
-      ..write(obj.budget);
+      ..write(obj.budget)
+      ..writeByte(5)
+      ..write(obj.type);
   }
 
   @override

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:device_preview/device_preview.dart';
 import 'presentation/app.dart';
 import 'data/models/transaction_model.dart';
 import 'data/models/category_model.dart';
@@ -30,5 +32,10 @@ Future<void> main() async {
   await Hive.openBox<CategoryModel>('categories');
   await Hive.openBox<ReminderModel>('reminders');
 
-  runApp(const App());
+  runApp(
+    DevicePreview(
+      enabled: !kReleaseMode, // Ensure it is disabled in release mode
+      builder: (context) => const App(),
+    ),
+  );
 }

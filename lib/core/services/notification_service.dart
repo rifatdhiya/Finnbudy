@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -29,6 +30,7 @@ class NotificationService {
   }
 
   Future<bool> requestExactAlarmPermission() async {
+    if (kIsWeb) return false;
     final status = await Permission.scheduleExactAlarm.request();
     return status.isGranted;
   }
@@ -53,16 +55,15 @@ class NotificationService {
           ),
         ),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: DateTimeComponents.time,
       );
     } else {
-      // Handle the case where permission is not granted
-      print("Izin alarm presisi tidak diberikan.");
-      // Anda bisa menampilkan dialog atau pesan kepada pengguna di sini
+      debugPrint("Izin alarm presisi tidak diberikan atau platform bukan mobile.");
     }
   }
 
   Future<void> cancelNotification(String reminderId) async {
+    if(kIsWeb) return;
     final int id = int.tryParse(reminderId.substring(0, 8)) ?? 0;
     await _notificationsPlugin.cancel(id);
   }

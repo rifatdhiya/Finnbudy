@@ -1,10 +1,19 @@
 import 'package:flutter/foundation.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import '../../../../data/models/transaction_model.dart';
 import '../../../../data/repositories/hive_transaction_repository.dart';
 
+enum ReportFilter { daily, weekly, monthly }
+
 class DashboardViewModel extends ChangeNotifier {
   final HiveTransactionRepository _repo;
+
+  ReportFilter _currentFilter = ReportFilter.monthly;
+  ReportFilter get currentFilter => _currentFilter;
+
+  DateTime _currentDate = DateTime.now();
+  DateTime get currentDate => _currentDate;
 
   double _totalExpenses = 0.0;
   double get totalExpenses => _totalExpenses;
@@ -15,67 +24,112 @@ class DashboardViewModel extends ChangeNotifier {
   List<TransactionModel> _recentTransactions = [];
   List<TransactionModel> get recentTransactions => _recentTransactions;
 
-  List<BarChartGroupData> _weeklyChartData = [];
-  List<BarChartGroupData> get weeklyChartData => _weeklyChartData;
+  String get expenseTitle => "Total Pengeluaran";
+  String get incomeTitle => "Total Pemasukan";
 
-  double _maxY = 0.0;
-  double get maxY => _maxY;
+  String get periodTitle {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = DateTime(_currentDate.year, _currentDate.month, _currentDate.day);
+
+    switch (_currentFilter) {
+      case ReportFilter.daily:
+        if (current == today) return "Hari Ini";
+        return DateFormat('EEEE, d MMM y', 'id_ID').format(_currentDate);
+      case ReportFilter.weekly: 
+        final weekDay = _currentDate.weekday;
+        final startOfWeek = _currentDate.subtract(Duration(days: weekDay - 1));
+        final endOfWeek = startOfWeek.add(const Duration(days: 6));
+        if (DateFormat.yMd().format(startOfWeek) == DateFormat.yMd().format(today.subtract(Duration(days: today.weekday - 1)))) {
+          return "Minggu Ini";
+        }
+        return '${DateFormat('d MMM', 'id_ID').format(startOfWeek)} - ${DateFormat('d MMM y', 'id_ID').format(endOfWeek)}';
+      case ReportFilter.monthly:
+        if (_currentDate.year == now.year && _currentDate.month == now.month) return "Bulan Ini";
+        return DateFormat('MMMM y', 'id_ID').format(_currentDate);
+    }
+  }
 
   DashboardViewModel(this._repo) {
     _repo.getListenable().addListener(_onDataChanged);
     _onDataChanged(); // Initial data load
   }
 
+  void setFilter(ReportFilter filter) {
+    if (_currentFilter != filter) {
+      _currentFilter = filter;
+      _currentDate = DateTime.now(); // Reset to today when filter changes
+      _onDataChanged();
+    }
+  }
+
+  void goToNextPeriod(){
+    switch (_currentFilter) {
+      case ReportFilter.daily:
+        _currentDate = _currentDate.add(const Duration(days: 1));
+        break;
+      case ReportFilter.weekly:
+        _currentDate = _currentDate.add(const Duration(days: 7));
+        break;
+      case ReportFilter.monthly:
+        _currentDate = DateTime(_currentDate.year, _currentDate.month + 1, _currentDate.day);
+        break;
+    }
+    _onDataChanged();
+  }
+
+  void goToPreviousPeriod(){
+     switch (_currentFilter) {
+      case ReportFilter.daily:
+        _currentDate = _currentDate.subtract(const Duration(days: 1));
+        break;
+      case ReportFilter.weekly:
+        _currentDate = _currentDate.subtract(const Duration(days: 7));
+        break;
+      case ReportFilter.monthly:
+        _currentDate = DateTime(_currentDate.year, _currentDate.month - 1, _currentDate.day);
+        break;
+    }
+    _onDataChanged();
+  }
+
   void _onDataChanged() {
     final allTransactions = _repo.getListenable().value.values.toList();
-    allTransactions.sort((a, b) => b.date.compareTo(a.date));
+    List<TransactionModel> filteredTransactions;
 
-    _totalExpenses = allTransactions
+    switch (_currentFilter) {
+      case ReportFilter.daily:
+        filteredTransactions = allTransactions
+            .where((t) => DateFormat.yMd().format(t.date) == DateFormat.yMd().format(_currentDate))
+            .toList();
+        break;
+      case ReportFilter.weekly:
+        final weekDay = _currentDate.weekday;
+        final startOfWeek = DateTime(_currentDate.year, _currentDate.month, _currentDate.day).subtract(Duration(days: weekDay - 1));
+        final endOfWeek = startOfWeek.add(const Duration(days: 7));
+        filteredTransactions = allTransactions
+            .where((t) => !t.date.isBefore(startOfWeek) && t.date.isBefore(endOfWeek))
+            .toList();
+        break;
+      case ReportFilter.monthly:
+        filteredTransactions = allTransactions
+            .where((t) => t.date.year == _currentDate.year && t.date.month == _currentDate.month)
+            .toList();
+        break;
+    }
+
+    _totalExpenses = filteredTransactions
         .where((t) => t.type == TransactionType.expense)
         .fold(0.0, (sum, item) => sum + item.amount);
 
-    _totalIncome = allTransactions
+    _totalIncome = filteredTransactions
         .where((t) => t.type == TransactionType.income)
         .fold(0.0, (sum, item) => sum + item.amount);
 
-    _recentTransactions = allTransactions.take(5).toList();
-
-    _prepareWeeklyChartData(allTransactions);
+    filteredTransactions.sort((a, b) => b.date.compareTo(a.date));
+    _recentTransactions = filteredTransactions.take(5).toList();
 
     notifyListeners();
-  }
-
-  void _prepareWeeklyChartData(List<TransactionModel> transactions) {
-    final today = DateTime.now();
-    final last7Days = List.generate(7, (index) => today.subtract(Duration(days: index)));
-
-    List<BarChartGroupData> data = [];
-    double tempMaxY = 0;
-
-    for (var i = 0; i < last7Days.length; i++) {
-      final day = last7Days[i];
-      final expensesOnDay = transactions.where((t) =>
-          t.type == TransactionType.expense &&
-          t.date.year == day.year &&
-          t.date.month == day.month &&
-          t.date.day == day.day);
-
-      final totalOnDay = expensesOnDay.fold(0.0, (sum, item) => sum + item.amount);
-
-      if (totalOnDay > tempMaxY) {
-        tempMaxY = totalOnDay;
-      }
-
-      data.add(
-        BarChartGroupData(
-          x: 6 - i, // To show from left to right: oldest to newest
-          barRods: [BarChartRodData(toY: totalOnDay, width: 16)],
-        ),
-      );
-    }
-
-    _maxY = tempMaxY * 1.2; // Add some padding to the top
-    _weeklyChartData = data.reversed.toList();
   }
 
   @override
